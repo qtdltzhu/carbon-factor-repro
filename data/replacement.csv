@@ -1,0 +1,7 @@
+group,path,evidence,rounds,conflicts,states,ambiguous,valid_queries,errors,paired_queries,wrong_version_or_value,false_accept,false_reject,expected_allow,expected_reject,receipt_probe_failed_multiple_open,receipt_probe_attempts,all_approvals_succeeded,all_approval_attempts,model_predicate_false,model_predicate_checks
+G0,a,simulated_EVM,5,0,20,0,65,0,65,0,0,0,45,20,0,0,10,10,N/A,N/A
+G0,b,simulated_EVM,5,0,30,0,115,0,115,0,0,0,55,60,0,0,10,10,N/A,N/A
+G0,c,simulated_EVM,5,0,50,0,160,0,160,0,0,0,140,20,0,5,15,15,N/A,N/A
+G1,a,interval_model_only,1,1,4,0,13,0,13,0,0,0,9,4,N/A,N/A,N/A,N/A,0,0
+G1,b,interval_model_only,1,5,6,1,23,3,23,0,3,0,11,12,N/A,N/A,N/A,N/A,0,0
+G1,c,interval_model_only,1,9,10,14,32,1,32,1,0,0,28,4,N/A,N/A,N/A,N/A,1,1
