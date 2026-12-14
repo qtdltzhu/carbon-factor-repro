@@ -5,6 +5,7 @@ from statistics import median, linear_regression
 import csv
 import json
 import runpy
+from decimal import Decimal, ROUND_HALF_UP
 
 if not __debug__:
     raise SystemExit("Run without -O to enable checks")
@@ -21,9 +22,12 @@ def round_median(rows, field):
     assert len(samples) == 5
     return median(median(values) for values in samples.values())
 
+observed = {'7.R0':[], '7.R3':[]}
 for row in records('replacement.csv'):
     pairs = [('conflicts','states'),('ambiguous','valid_queries'),('errors','paired_queries')]
     n = int(row['rounds'])
+    assert all(int(row[k])%n==0 for pair in pairs for k in pair)
+    observed['6.'+row['path']+'.'+row['group']]=[f"{int(row[a])//n}/{int(row[b])//n}" for a,b in pairs]
     print('Table 6',row['group'],row['path'],*[f"{int(row[a])//n}/{int(row[b])//n}" for a,b in pairs])
 
 states = json.loads((root/'data/states.json').read_text(encoding='utf8'))
@@ -52,9 +56,14 @@ for x in queries:
         outcome = 'match' if version==expected else 'false_accept' if not expected else 'wrong' if version else 'false_reject'
         errors[rule][outcome]+=1
     if x['trace']=='P4' and x['caller']=='U' and x['t']=='1815652800' and int(x['block']) in (26,28,29,30,31):
+        observed['7.R0'].append(expected)
+        observed['7.R3'].append(picks['R3'])
         print('Table 7 block, R0, R3',x['block'],expected,picks['R3'])
 for rule,c in errors.items():
+    observed['8.'+rule]=[c[k] for k in ('match','wrong','false_accept')]
+    assert c['false_reject']==0
     print('Table 8',rule,*[c[k] for k in ('match','wrong','false_accept','false_reject')])
+assert all(x['value_equal']=='1' for x in queries)
 print('Recorded value equality flags (values withheld)',sum(int(x['value_equal']) for x in queries))
 print('R3prime extra visits',sum(int(x['extra_visits']) for x in queries))
 
@@ -63,10 +72,15 @@ for side in ['I0','I1']:
     for pos in range(7,10):
         row = [x for x in observations if x['Impl']==side and int(x['RequestedPosition'])==pos]
         assert len(row)==12
+        observed[f'9.{side}.{pos}']=[]
+        for q in range(7,10):
+            group=[x for x in row if int(x['WitnessPosition'])==q]
+            observed[f'9.{side}.{pos}'].append(f"{sum(x['Accepted']=='True' for x in group)}/{len(group)}")
         print('Table 9',side,pos,*[sum(x['Accepted']=='True' and int(x['WitnessPosition'])==q for x in row) for q in range(7,10)])
 for side in ['I0','I1','I3']:
     rows = [x for x in records('retention.csv') if x['side']==side]
     assert len(rows)==21 and all(x['mutations']==x['rejected'] for x in rows)
+    observed['10.'+side]=[sum(int(x[k]) for x in rows) for k in ('earlier','final','valid','rejected')]
     print('Table 10',side,*[sum(int(x[k]) for x in rows) for k in ('earlier','final','valid','rejected')])
 
 print('State-only updates by digest changes',Counter(x['changed_digest_k'] for x in records('digest.csv') if x['kind'] in ('verify','reject')))
@@ -118,6 +132,7 @@ bounds = records('bounds.csv')
 for name in curves:
     reached = max(int(r['actual_or_probed_d']) for r in bounds if r['path']==name and r['receipt_status']=='1')
     failed = [int(r['candidate_version']) for r in bounds if r['path']==name and r['confirmed_OOG']=='True' and r['op']=='vote3']
+    observed['bound.'+name]=[reached,*failed]
     print(name,'deepest success, failed approval', reached,failed)
 
 requests = records('requests.csv')
@@ -134,6 +149,7 @@ for depth in [1,200]:
             seconds=(max(int(row['receipt_ns']) for row in rows)-min(int(row['start_ns']) for row in rows))/1e9
             rates.append(len(rows)/seconds)
             delays.append(sorted(int(row['receipt_ns'])-int(row['start_ns']) for row in rows)[949]/1e9)
+        observed[f'12.{depth}.{cap}']=[f'{median(v):.2f}' for v in (rates,delays)]
         print('Table 12 depth, concurrency, TPS, P95 (s)',depth,cap,median(rates),median(delays))
 # Section 3.5. Ref. [32], p. 49 reports reviewed records, not transaction counts.
 reviewed_records = 5_000_000
@@ -164,3 +180,40 @@ for task in ['last','history']:
         ratios = [row[field]['F0']/row[field]['C1'] for row in summary if row['query']==task]
         assert len(ratios)==12
         print(task,field,'VC lower:',sum(value<1 for value in ratios),'reduction percent:',round(100*(1-max(ratios)),2),round(100*(1-min(ratios)),2))
+# Compare only original measurements to the published values. Fresh timings are independent.
+def display(number, digits):
+    return str(Decimal(str(number)).quantize(Decimal(1).scaleb(-digits),rounding=ROUND_HALF_UP))
+
+for row in summary:
+    if row['mix']!='P3' or row['cutoff']!='post':
+        continue
+    key=f"11.{row['L']}.{row['query']}"
+    observed[key]=[]
+    for metric,digits in [('witness_bytes',0),('prove_ns',2),('verify_ns',3),('wire_verify_ns',3)]:
+        unit=1000000 if digits else 1
+        observed[key].append('/'.join(display(row[metric][side]/unit,digits) for side in ('F0','C1')))
+    if row['L']==200 and row['query']=='history':
+        observed['reply.history200']=[display(100*(1-row[k]['F0']/row[k]['C1']),2)
+                                      for k in ('witness_bytes','verify_ns','wire_verify_ns')]
+observed['scenarios']=[display(reviewed_records/(days*8*3600),2) for days in (248,124,60,24,12)]
+observed['Fig3.savings']=[display(x,2) for x in (min(savings),max(savings))]
+observed['Fig4.P1']=[display(linear_regression(depths,curves['P1']).slope,0),
+                     display(100*(curves['P1'][3]/curves['P1'][0]-1),1),
+                     display(curves['P3B'][-1]-curves['P3A'][-1],0)]
+observed['replacement']=[display(x,2) for x in (base/10000,control/10000,100*(1-base/control))]
+figure3=[]
+for (length,mix),rows in storage.items():
+    vc,dmt=[median(int(x[k]) for x in rows) for k in ('I0','I1')]
+    delta=publish[length,mix]
+    figure3.append(dict(L=int(length),mix=mix,vc_bytes=vc,dmt_bytes=dmt,saving_pct=100*(1-vc/dmt),
+                        min_ms=min(delta),median_ms=median(delta),max_ms=max(delta)))
+targets=json.loads((root/'data/paper_targets.json').read_text(encoding='utf8'))
+checks={name:dict(expected=targets.get(name),actual=observed.get(name),passed=targets.get(name)==observed.get(name))
+        for name in sorted(targets.keys()|observed.keys())}
+failed=[k for k,item in checks.items() if not item['passed']]
+report=dict(checks=checks,failed=failed,figure3=figure3,figure4=dict(depth=depths,gas=curves))
+(root/'comparison.json').write_text(json.dumps(report,indent=2),encoding='utf8')
+if failed:
+    raise SystemExit('Mismatch: '+', '.join(failed))
+print('PASS:',len(checks),'comparison groups. See comparison.json')
+

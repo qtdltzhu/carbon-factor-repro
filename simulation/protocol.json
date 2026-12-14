@@ -1,0 +1,165 @@
+{
+  "protocol": "batch1-v12/E2/1",
+  "domain": "single target series; public versions; one eligible enterprise; synthetic logical seconds",
+  "rounds_g0": 5,
+  "rounds_logical_model": 1,
+  "region": 310000,
+  "industry": 7,
+  "factor_type": "electricity",
+  "versions": [
+    {
+      "version": 1,
+      "start": 200,
+      "record_no": 5
+    },
+    {
+      "version": 2,
+      "start": 500,
+      "record_no": 6
+    },
+    {
+      "version": 3,
+      "start": 800,
+      "record_no": 7
+    }
+  ],
+  "checkpoints": {
+    "K0": {
+      "T": 216,
+      "t": [
+        199,
+        200,
+        216
+      ]
+    },
+    "K1": {
+      "T": 218,
+      "t": [
+        199,
+        200,
+        218
+      ]
+    },
+    "K2": {
+      "T": 230,
+      "t": [
+        199,
+        200,
+        230
+      ]
+    },
+    "K3": {
+      "T": 500,
+      "t": [
+        199,
+        200,
+        499,
+        500
+      ]
+    },
+    "K4": {
+      "T": 510,
+      "t": [
+        499,
+        500,
+        509,
+        510
+      ]
+    },
+    "K5": {
+      "T": 512,
+      "t": [
+        499,
+        500,
+        509,
+        510,
+        511,
+        512
+      ]
+    },
+    "C1": {
+      "T": 520,
+      "t": [
+        499,
+        500,
+        520
+      ]
+    },
+    "C2": {
+      "T": 522,
+      "t": [
+        499,
+        500,
+        522
+      ]
+    },
+    "C3": {
+      "T": 524,
+      "t": [
+        499,
+        500,
+        524
+      ]
+    },
+    "C4": {
+      "T": 526,
+      "t": [
+        499,
+        500,
+        526
+      ]
+    },
+    "C5": {
+      "T": 528,
+      "t": [
+        499,
+        500,
+        528
+      ]
+    },
+    "C6": {
+      "T": 800,
+      "t": [
+        499,
+        500,
+        799,
+        800
+      ]
+    }
+  },
+  "paths": {
+    "a": [
+      "K0",
+      "K1",
+      "K2",
+      "K3"
+    ],
+    "b": [
+      "K0",
+      "K1",
+      "K2",
+      "K3",
+      "K4",
+      "K5"
+    ],
+    "c": [
+      "K0",
+      "K1",
+      "K2",
+      "K3",
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5",
+      "C6"
+    ]
+  },
+  "probe_coordinate": "c/C5",
+  "counting": {
+    "state": "One state per prespecified paired checkpoint, including K0; all other G0 target transactions are separately logged and checked for conflict.",
+    "ambiguity": "At least two independently eligible, interval-covering, ever-approved versions. Only t <= T is counted.",
+    "wrong": "Compare (matchedVersion,value_x1e4) with the independent G0 specification on the identical path, checkpoint, caller and activity time.",
+    "approval": "Primary denominator: actual attempted v3 threshold vote in path c. All threshold approvals, including v1/v2 setup, are separately enumerated."
+  }
+}

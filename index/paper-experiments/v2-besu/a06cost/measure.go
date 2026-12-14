@@ -50,14 +50,15 @@ type Request struct {
 }
 
 type SideResult struct {
-	ClockSource      string      `json:"clock_source"`
-	ClockFrequencyHz int64       `json:"clock_frequency_hz"`
-	Adapter          string      `json:"adapter"`
-	DBFile           string      `json:"db_file"`
-	InitialSpace     CompactSize `json:"initial_space"`
-	FinalSpace       CompactSize `json:"final_space"`
-	Steps            []Step      `json:"steps"`
-	Queries          []Query     `json:"queries"`
+	Writer           map[string]any `json:"writer"`
+	ClockSource      string         `json:"clock_source"`
+	ClockFrequencyHz int64          `json:"clock_frequency_hz"`
+	Adapter          string         `json:"adapter"`
+	DBFile           string         `json:"db_file"`
+	InitialSpace     CompactSize    `json:"initial_space"`
+	FinalSpace       CompactSize    `json:"final_space"`
+	Steps            []Step         `json:"steps"`
+	Queries          []Query        `json:"queries"`
 }
 
 type Step struct {
@@ -152,6 +153,14 @@ func run[P any](s sideStore[P], codec witnessCodec[P], result SideResult, ops []
 		return result, err
 	}
 	result.ClockSource, result.ClockFrequencyHz = clock.source, clock.hz
+	if writer, ok := any(s).(interface {
+		WriterSettings() (map[string]any, error)
+	}); ok {
+		result.Writer, err = writer.WriterSettings()
+		if err != nil {
+			return result, err
+		}
+	}
 	observer, err := InitStorageObserver(result.DBFile, result.Adapter)
 	if err != nil {
 		return result, err

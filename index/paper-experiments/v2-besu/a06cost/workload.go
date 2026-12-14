@@ -2,6 +2,7 @@ package a06cost
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"slices"
 
@@ -16,7 +17,14 @@ type Scope struct {
 	First    uint32 `json:"first_affected_version"`
 	Affected int    `json:"affected_payload_digests"`
 }
+type Factor struct {
+	ID    string
+	Value uint64
+}
+
 type workload struct {
+	factors  []Factor
+	ordinal  int
 	ops      []vc.Operation
 	steps    []Scope
 	requests []Request
@@ -73,6 +81,15 @@ func (w *workload) series(cid string, L int, mix string, target bool) error {
 		v := uint32(j)
 		row := inputRow(v)
 		row.Payload.Prov.SourceHash = fmt.Sprintf("series-%02x%02x", cid[0], cid[31])
+		if w.factors != nil {
+			f := w.factors[w.ordinal%len(w.factors)]
+			w.ordinal++
+			start := int64(w.ordinal*1000 + 200)
+			row.Payload.ValidFrom, row.Interval.From = start, start
+			row.Payload.AttrCID = "attr"
+			row.Payload.Value = binary.BigEndian.AppendUint64(nil, f.Value)
+			row.Payload.Prov.SourceHash = f.ID
+		}
 		rows = append(rows, row)
 		w.add(cid, "submit", v, v, row)
 		rejected := j > 1 && j < L && (mix == "reject_until_last" || mix == "alternate_reject" && j%2 == 1)
@@ -111,7 +128,11 @@ func (w *workload) series(cid string, L int, mix string, target bool) error {
 }
 
 func makeWorkload(length int, mix string) (workload, error) {
-	var w workload
+	return buildWorkload(length, mix, nil)
+}
+
+func buildWorkload(length int, mix string, factors []Factor) (workload, error) {
+	w := workload{factors: factors}
 	if length < 2 || uint64(length) > 1<<16-1 {
 		return w, fmt.Errorf("invalid version count %d", length)
 	}
@@ -145,4 +166,21 @@ func MeasureWorkload(dir, adapter string, length int, mix string) (WorkloadResul
 	}
 	result, err := RunSide(dir, adapter, w.ops, w.requests, w.seedOps)
 	return WorkloadResult{length, mix, w.steps, result}, err
+}
+
+// RunPaperSide uses two adjacent series and cycles the supplied panel in record order.
+// The first six queries warm up the native adapter. The second six are measured.
+func RunPaperSide(dir, adapter string, length int, mix string, factors []Factor) (SideResult, error) {
+	if len(factors) != 93 {
+		return SideResult{}, fmt.Errorf("expected 93 factors")
+	}
+	w, err := buildWorkload(length, mix, factors)
+	if err != nil {
+		return SideResult{}, err
+	}
+	var req []Request
+	if length == 32 || length == 200 {
+		req = append(w.requests, w.requests...)
+	}
+	return RunSide(dir, adapter, w.ops, req, w.seedOps)
 }
