@@ -55,3 +55,4 @@ go test -mod=readonly -count=1 -v ./...
 
 引用时请注明论文题名、仓库地址和使用的提交版本。Solidity 文件保留各自的 SPDX 声明。Go 依赖遵循其上游许可。其他代码和记录暂未统一授予再分发许可。
 
+第三方软件、运行环境及数据来源详见[第三方软件与数据声明](THIRD_PARTY_NOTICES.md)。
